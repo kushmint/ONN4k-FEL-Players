@@ -1,6 +1,27 @@
---- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp	2026-11-19 21:25:27.714021057 -0500
-+++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp	2026-11-19 21:26:08.306875403 -0500
-@@ -612,7 +612,18 @@
+diff --git a/tools/android/packaging/xbmc/src/Splash.java.in b/tools/android/packaging/xbmc/src/Splash.java.in
+index 072e22af0e..7c297d752c 100644
+--- a/tools/android/packaging/xbmc/src/Splash.java.in
++++ b/tools/android/packaging/xbmc/src/Splash.java.in
+@@ -723,8 +723,12 @@ public class Splash extends Activity
+ 
+     // This fork relies on the Cube 3 video driver and companion Magisk module.
+     // Reject unsupported hardware before loading the native player or requesting permissions.
+-    if (!"gazelle".equals(Build.DEVICE) || !"AFTGAZL".equals(Build.MODEL)
+-        || !"Amazon".equalsIgnoreCase(Build.MANUFACTURER))
++    final boolean cube3 = "gazelle".equals(Build.DEVICE) && "AFTGAZL".equals(Build.MODEL)
++        && "Amazon".equalsIgnoreCase(Build.MANUFACTURER);
++    // onn 4K Pro (2nd generation) with the onn dvfel Magisk module
++    final boolean onn4kPro = "jarvis2".equals(Build.DEVICE)
++        && "onn".equalsIgnoreCase(Build.MANUFACTURER);
++    if (!cube3 && !onn4kPro)
+     {
+       showErrorDialog(this, "Fire TV Cube 3 required",
+                       "Kodi FEL is a Fire TV Cube (3rd generation, Gazelle) fork. "
+diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
+index 1d5100ddb3..fa2f875420 100644
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
+@@ -612,7 +612,18 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
          const bool notHasHDR10fallback =
              (m_hints.dovi.dv_profile == 4 || m_hints.dovi.dv_profile == 5);
  
@@ -20,7 +41,7 @@
          {
            m_mime = "video/dolby-vision";
            m_formatname = isDvhe ? "amc-dvhe" : "amc-dvh1";
-@@ -620,7 +631,8 @@
+@@ -620,7 +631,8 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
  
  #ifdef HAS_ANDROID_DVFELPLAY
            if (m_hints.dovi.dv_profile == 7 && m_render_surface && !m_hints.cryptoSession &&
@@ -30,7 +51,7 @@
            {
              m_fel = std::make_unique<CAndroidFEL>(m_hints.width, m_hints.height);
              m_felFallbackConvertDovi = convertDovi;
-@@ -652,6 +664,12 @@
+@@ -652,6 +664,12 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
                // set profile 8 when converting
                if (convertDovi && CJNIBase::GetSDKVersion() >= 27)
                  profile = CJNIMediaCodecInfoCodecProfileLevel::DolbyVisionProfileDvheSt;
@@ -43,20 +64,94 @@
  
                // Profile 7 is not commonly supported. Not setting the profile here
                // allows to pick the first available Dolby Vision codec.
---- a/tools/android/packaging/xbmc/src/Splash.java.in	2026-11-19 21:25:27.716402617 -0500
-+++ b/tools/android/packaging/xbmc/src/Splash.java.in	2026-11-19 21:25:57.387670793 -0500
-@@ -723,8 +723,12 @@
+diff --git a/xbmc/cores/VideoPlayer/VideoPlayer.cpp b/xbmc/cores/VideoPlayer/VideoPlayer.cpp
+index 100ea0d4cf..168c18e71e 100644
+--- a/xbmc/cores/VideoPlayer/VideoPlayer.cpp
++++ b/xbmc/cores/VideoPlayer/VideoPlayer.cpp
+@@ -8,6 +8,13 @@
  
-     // This fork relies on the Cube 3 video driver and companion Magisk module.
-     // Reject unsupported hardware before loading the native player or requesting permissions.
--    if (!"gazelle".equals(Build.DEVICE) || !"AFTGAZL".equals(Build.MODEL)
--        || !"Amazon".equalsIgnoreCase(Build.MANUFACTURER))
-+    final boolean cube3 = "gazelle".equals(Build.DEVICE) && "AFTGAZL".equals(Build.MODEL)
-+        && "Amazon".equalsIgnoreCase(Build.MANUFACTURER);
-+    // onn 4K Pro (2nd generation) with the onn dvfel Magisk module
-+    final boolean onn4kPro = "jarvis2".equals(Build.DEVICE)
-+        && "onn".equalsIgnoreCase(Build.MANUFACTURER);
-+    if (!cube3 && !onn4kPro)
+ #include "VideoPlayer.h"
+ 
++#if defined(HAS_ANDROID_DVFELPLAY)
++#include "DVDCodecs/Video/AndroidFEL.h"
++
++#include <androidjni/Build.h>
++#include <sys/system_properties.h>
++#endif
++
+ #include "DVDCodecs/DVDCodecUtils.h"
+ #include "DVDDemuxers/DVDDemux.h"
+ #include "DVDDemuxers/DVDDemuxCC.h"
+@@ -4581,7 +4588,27 @@ bool CVideoPlayer::OpenVideoStream(CDVDStreamInfo& hint, bool reset)
+       CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenRoot() && hint.fpsrate != 0 &&
+       hint.fpsscale != 0)
+   {
+-    if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) != ADJUST_REFRESHRATE_OFF)
++    bool keepRefreshRate = false;
++#if defined(HAS_ANDROID_DVFELPLAY)
++    // onn 4K Pro: a profile 7 stream with an enhancement layer will most likely play with
++    // hardware FEL, which loses frames at 23.976/24 Hz there (see
++    // CRenderManager::UpdateResolution). Keep the rate; the render manager switches later
++    // if FEL does not start.
++    if (CJNIBuild::DEVICE == "jarvis2" && hint.hdrType == StreamHdrType::HDR_TYPE_DOLBYVISION &&
++        hint.dovi.dv_profile == 7 && hint.dovi.el_present_flag && CAndroidFEL::IsAvailable())
++    {
++      char value[PROP_VALUE_MAX] = {};
++      keepRefreshRate =
++          !(__system_property_get("debug.kodi.fel_refresh", value) > 0 && value[0] == '1');
++    }
++#endif
++    if (keepRefreshRate)
++    {
++      // no trigger here: the render manager checks once the decoder runs (FEL status known)
++      CLog::Log(LOGINFO, "VideoPlayer: profile 7 FEL stream on jarvis2, refresh rate change "
++                         "left to the renderer");
++    }
++    else if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) != ADJUST_REFRESHRATE_OFF)
      {
-       showErrorDialog(this, "Fire TV Cube 3 required",
-                       "Kodi FEL is a Fire TV Cube (3rd generation, Gazelle) fork. "
+       const double framerate = DVD_TIME_BASE / CDVDCodecUtils::NormalizeFrameduration(
+                                                    (double)DVD_TIME_BASE * hint.fpsscale /
+diff --git a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
+index 1a09b5a7dc..bcc0d6d76a 100644
+--- a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
++++ b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
+@@ -31,6 +31,13 @@
+ #include <memory>
+ #include <mutex>
+ 
++#if defined(TARGET_ANDROID)
++#include "cores/DataCacheCore.h"
++
++#include <androidjni/Build.h>
++#include <sys/system_properties.h>
++#endif
++
+ using namespace std::chrono_literals;
+ 
+ void CRenderManager::CClockSync::Reset()
+@@ -812,7 +819,24 @@ void CRenderManager::UpdateResolution()
+   {
+     if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo() && CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenRoot())
+     {
+-      if (CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) != ADJUST_REFRESHRATE_OFF && m_fps > 0.0f)
++      bool keepRefreshRate = false;
++#if defined(TARGET_ANDROID)
++      // onn 4K Pro: with hardware FEL at a 23.976/24 Hz output the Amlogic video path loses
++      // about a third of the frames (they never reach video_composer), at 60 Hz none. Keep
++      // the current refresh rate while FEL is active (test: debug.kodi.fel_refresh=1).
++      if (CJNIBuild::DEVICE == "jarvis2" &&
++          CServiceBroker::GetDataCacheCore().GetVideoFELStatus() == "FEL decoder active")
++      {
++        char value[PROP_VALUE_MAX] = {};
++        keepRefreshRate =
++            !(__system_property_get("debug.kodi.fel_refresh", value) > 0 && value[0] == '1');
++        if (keepRefreshRate)
++          CLog::Log(LOGINFO, "CRenderManager::UpdateResolution: hardware FEL on jarvis2, "
++                             "keeping the current refresh rate");
++      }
++#endif
++      if (!keepRefreshRate &&
++          CServiceBroker::GetSettingsComponent()->GetSettings()->GetInt(CSettings::SETTING_VIDEOPLAYER_ADJUSTREFRESHRATE) != ADJUST_REFRESHRATE_OFF && m_fps > 0.0f)
+       {
+         RESOLUTION res = CResolutionUtils::ChooseBestResolution(
+             m_fps, m_picture.iWidth, m_picture.iHeight, !m_picture.stereoMode.empty());

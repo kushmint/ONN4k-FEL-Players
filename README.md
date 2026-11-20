@@ -10,17 +10,19 @@ and VideoLAN / Team Kodi.
 ## Requirements
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
-- The onn `dvfel` kernel module (Magisk module), version 2026.11.19.5 or later, loaded so that `/dev/dvfel` exists.
+- The onn `dvfel` kernel module (Magisk module), version 2026.11.20.14 or later, loaded so that `/dev/dvfel` exists.
   It is a separate project and not part of this repo.
 
 ## Status
 
+Tested on an onn 4K Pro with LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV display, module 2026.11.20.14.
+
 | Player | State |
 |---|---|
-| VLC FEL (`VLC-onn.apk`) | Works. FEL composition on the "DV FEL All Layers Test" clip (7 of 7 plays) and a P7 FEL movie (800 of 803 base-layer frames paired, no frame loss). Tested with LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV display; display-led DV output with VLC is untested. |
-| Kodi FEL (`Kodi-onn-test.apk`) | Test build, partial. FEL is active, but only ~85% of base-layer frames are paired and Kodi drops frames. The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
+| VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. Also clean with the output forced to 24 Hz. Display-led DV output with VLC is untested. |
+| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. While FEL is active Kodi stays at the current refresh rate (60 Hz) instead of switching to 24 Hz (see below). The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
 
-Known issue: a short green flash when playback stops (kernel side, open).
+**Kodi and 24 Hz:** with hardware FEL at a 23.976/24 Hz output, about a third of Kodi's frames are lost in the onn's video path (VLC isn't affected). So the onn Kodi build keeps the current rate while FEL plays; non-FEL videos still switch as set in Kodi. 24p at 60 Hz has the usual 3:2 cadence.
 
 ## Install
 
@@ -29,7 +31,7 @@ APKs are on the [Releases](../../releases) page. Both are debug-signed and insta
 
 ```sh
 adb install -r VLC-onn.apk
-adb install -r Kodi-onn-test.apk
+adb install -r Kodi-onn.apk
 # Kodi, after install or reboot:
 adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
 ```
@@ -42,25 +44,30 @@ adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
 - No module installer on `s7d`; the Magisk module loads `dvfel`.
 - The S7D Codec2 decoder returns rounded output times (8257999 for 8258000). The EL is queued with the matching
   committed time, so the kernel's exact pairing and the RPU lookup work.
+- On the onn the EL decoder gets 2 reader images and 7 buffers (the display holds each EL for about two frame
+  periods; with fewer, frames went out without their EL at 24 Hz).
 
 **Kodi** (`patches/onn-kodi.patch`, against signde/xbmc `Piers` 870b10cab4): device checks accept `jarvis2`, profile 7
-takes the DV decoder path on displays without DV (LLDV), and FEL mode picks the `dvhe` decoder instead of the AV1 one.
-The Kodi test APK applies the same changes as binary patches to `libkodi.so` and `classes.dex`; the source patch
-itself has not been compiled.
+takes the DV decoder path on displays without DV (LLDV), FEL mode picks the `dvhe` decoder instead of the AV1 one,
+and the refresh rate stays put while hardware FEL is active.
 
 Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
 
 ## Build
 
-`scripts/repack.sh [vlc] [kodi]` swaps a built `libdvfelplay.so` (env `LIB=`) into signde's release APKs, zipaligns
-and signs them. It expects signde's APKs in `apks/signde/`, a `debug.keystore` in the repo root and the Android SDK
-build tools from the kernel project (env `PORT=`). The Kodi build also needs the patched `libkodi.so` / `classes.dex`,
-which are not in this repo.
+- **VLC:** `scripts/repack.sh` swaps a built `libdvfelplay.so` (env `LIB=`) into signde's VLC FEL release APK,
+  zipaligns and signs it. It expects signde's APK in `apks/signde/`, a `debug.keystore` in the repo root and the
+  Android build tools (env `PORT=`, the kernel project with its SDK).
+- **Kodi:** `scripts/build_kodi.sh` clones signde/xbmc `Piers`, applies `patches/onn-kodi.patch` and builds the APK
+  (Kodi's dependencies, then Kodi; about 2 h the first time, ~40 GB on an ext4 disk). See the script header.
+- **libdvfelplay:** signde/vlc-fel-android `gazelle-fel` with `patches/onn-libdvfelplay.patch`, built for
+  armeabi-v7a (NDK r28c, API 26) with libdovi 3.3.2.
 
 ## Tests
 
 - `tests/player_play_device.sh <vlc|kodi> <clip> <label> [capture second]`: one play as root on the box; saves dvfel
-  stats, registers, VDIN captures, logcat and dmesg to `/sdcard/players/<label>`.
+  stats, registers, video_composer counters, VDIN captures, logcat and dmesg to `/sdcard/players/<label>`.
+  `SEEK=n` adds n forward seeks from 20 s, `TRACE=1` samples the counters and the display mode every second.
 - `tests/feldet.py`: FEL check on VDIN captures of the "All Layers Test" clip (edge score ~0.2 without FEL, 2.6+ with FEL).
 
 ## License

@@ -12,15 +12,19 @@ case $P in
   kodi) PKG=org.xbmc.kodi.fel; CMP=;;
   *) echo "usage: $0 <vlc|kodi> <clip> <label> [capture second]"; exit 2;;
 esac
-am force-stop org.dvfel.dvfptest; am force-stop org.videolan.vlc.fel; am force-stop org.xbmc.kodi.fel; sleep 3
+input keyevent KEYCODE_WAKEUP; am force-stop org.dvfel.dvfptest; am force-stop org.videolan.vlc.fel; am force-stop org.xbmc.kodi.fel; sleep 3
 logcat -c; dmesg -c >/dev/null
 if [ -n "$CMP" ]; then am start -n $CMP -a android.intent.action.VIEW -d "file://$CLIP" -t video/x-matroska >/dev/null
 else am start -a android.intent.action.VIEW -d "file://$CLIP" -t video/x-matroska -p $PKG >/dev/null; fi
 T0=$(cut -d. -f1 /proc/uptime)
+# TRACE=1: video_composer and dvfel counters once a second (trace.txt)
+if [ -n "$TRACE" ]; then (while [ $(( $(cut -d. -f1 /proc/uptime) - T0 )) -lt $AT ]; do echo "$(cut -d' ' -f1 /proc/uptime) $(cat /sys/class/display/mode) $(cat $VC/drop_cnt) | $(grep -E '^el in' $DBG/stats) | $(grep -E '^bl paired' $DBG/stats)" >> $O/trace.txt; sleep 1; done) & fi
 # EARLY=n: captures back to back over the first seconds, to see the picture before the EL arrives
 if [ -n "$EARLY" ]; then n=0; cd /data/temp; while [ $n -lt $EARLY ]; do n=$((n+1)); /vendor/bin/screencatch -m -t 1 -p /data/temp 0 0 3840 2160 960 540 >/dev/null 2>&1; mv /data/temp/1.bmp $O/early$n.bmp; echo "early$n $(cut -d' ' -f1 /proc/uptime)" >> $O/early_times.txt; done; fi
 sleep $((15 - ($(cut -d. -f1 /proc/uptime) - T0))); cat $DBG/stats > $O/stats_t15.txt; cat $DBG/regs > $O/regs_t15.txt; vc > $O/vc_t15.txt
-sleep $((AT - 15)); cat $DBG/stats > $O/stats_t$AT.txt; cat $DBG/regs > $O/regs_t$AT.txt; vc > $O/vc_t$AT.txt
+# SEEK=n: n forward seeks (DPAD right) 5 s apart from 20 s
+if [ -n "$SEEK" ]; then sleep 5; n=0; while [ $n -lt $SEEK ]; do n=$((n+1)); input keyevent KEYCODE_DPAD_RIGHT; echo "seek$n $(cut -d' ' -f1 /proc/uptime)" >> $O/seeks.txt; sleep 5; done; fi
+r=$((AT - ($(cut -d. -f1 /proc/uptime) - T0))); [ $r -gt 0 ] && sleep $r; cat $DBG/stats > $O/stats_t$AT.txt; cat $DBG/regs > $O/regs_t$AT.txt; vc > $O/vc_t$AT.txt
 n=0; while [ $n -lt 6 ]; do n=$((n+1)); cd /data/temp; /vendor/bin/screencatch -m -t 1 -p /data/temp 0 0 3840 2160 960 540 >/dev/null 2>&1; mv /data/temp/1.bmp $O/cap$n.bmp; done
 logcat -d > $O/logcat.txt; dmesg > $O/dmesg.txt
 am force-stop $PKG; sleep 2; cat $DBG/stats > $O/stats_after.txt
