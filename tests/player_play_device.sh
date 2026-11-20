@@ -4,7 +4,9 @@
 # Saves to /sdcard/players/<label>: dvfel stats and regs at 15 s and at the capture second,
 # 6 VDIN captures at the capture second, logcat and dmesg.
 P=$1; CLIP=$2; L=$3; AT=${4:-84}
-DBG=/sys/kernel/debug/dvfel; O=/sdcard/players/$L; rm -rf $O; mkdir -p $O /data/temp
+DBG=/sys/kernel/debug/dvfel; VC=/sys/class/video_composer
+vc() { for f in receive_count receive_new_count drop_cnt total_get_count total_put_count; do echo "$f $(cat $VC/$f)"; done; echo "fps_info $(cat /sys/class/video/fps_info)"; echo "mode $(cat /sys/class/display/mode)"; }
+ O=/sdcard/players/$L; rm -rf $O; mkdir -p $O /data/temp
 case $P in
   vlc)  PKG=org.videolan.vlc.fel; CMP=$PKG/org.videolan.vlc.gui.video.VideoPlayerActivity;;
   kodi) PKG=org.xbmc.kodi.fel; CMP=;;
@@ -17,8 +19,8 @@ else am start -a android.intent.action.VIEW -d "file://$CLIP" -t video/x-matrosk
 T0=$(cut -d. -f1 /proc/uptime)
 # EARLY=n: captures back to back over the first seconds, to see the picture before the EL arrives
 if [ -n "$EARLY" ]; then n=0; cd /data/temp; while [ $n -lt $EARLY ]; do n=$((n+1)); /vendor/bin/screencatch -m -t 1 -p /data/temp 0 0 3840 2160 960 540 >/dev/null 2>&1; mv /data/temp/1.bmp $O/early$n.bmp; echo "early$n $(cut -d' ' -f1 /proc/uptime)" >> $O/early_times.txt; done; fi
-sleep $((15 - ($(cut -d. -f1 /proc/uptime) - T0))); cat $DBG/stats > $O/stats_t15.txt; cat $DBG/regs > $O/regs_t15.txt
-sleep $((AT - 15)); cat $DBG/stats > $O/stats_t$AT.txt; cat $DBG/regs > $O/regs_t$AT.txt
+sleep $((15 - ($(cut -d. -f1 /proc/uptime) - T0))); cat $DBG/stats > $O/stats_t15.txt; cat $DBG/regs > $O/regs_t15.txt; vc > $O/vc_t15.txt
+sleep $((AT - 15)); cat $DBG/stats > $O/stats_t$AT.txt; cat $DBG/regs > $O/regs_t$AT.txt; vc > $O/vc_t$AT.txt
 n=0; while [ $n -lt 6 ]; do n=$((n+1)); cd /data/temp; /vendor/bin/screencatch -m -t 1 -p /data/temp 0 0 3840 2160 960 540 >/dev/null 2>&1; mv /data/temp/1.bmp $O/cap$n.bmp; done
 logcat -d > $O/logcat.txt; dmesg > $O/dmesg.txt
 am force-stop $PKG; sleep 2; cat $DBG/stats > $O/stats_after.txt
