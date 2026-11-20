@@ -1,8 +1,8 @@
 diff --git a/libdvfelplay/src/dvfelplay.cpp b/libdvfelplay/src/dvfelplay.cpp
-index 843c23a..68a0ab8 100644
+index 843c23a..5ebec5f 100644
 --- a/libdvfelplay/src/dvfelplay.cpp
 +++ b/libdvfelplay/src/dvfelplay.cpp
-@@ -255,7 +255,7 @@ bool UsesHardwareComposer()
+@@ -255,11 +255,20 @@ bool UsesHardwareComposer()
    static const bool sc2 = [] {
      char v[PROP_VALUE_MAX] = {};
      return __system_property_get("ro.board.platform", v) > 0 &&
@@ -11,7 +11,20 @@ index 843c23a..68a0ab8 100644
    }();
    return sc2;
  }
-@@ -278,6 +278,9 @@ const char* HardwareElCodec()
+ 
++bool IsS7dBoard()
++{
++  static const bool s7d = [] {
++    char board[PROP_VALUE_MAX] = {};
++    return __system_property_get("ro.board.platform", board) > 0 && !strcmp(board, "s7d");
++  }();
++  return s7d;
++}
++
+ bool IsGazelleBoard()
+ {
+   static const bool gazelle = [] {
+@@ -278,6 +287,9 @@ const char* HardwareElCodec()
      if (name[0]) return std::string(name);
      char board[PROP_VALUE_MAX] = {};
      __system_property_get("ro.board.platform", board);
@@ -21,7 +34,25 @@ index 843c23a..68a0ab8 100644
      return std::string(!strcmp(board, "gazelle") ?
                         "OMX.amlogic.hevc.decoder.awesome" : HW_EL_CODEC);
    }();
-@@ -1468,10 +1471,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
+@@ -1247,8 +1259,15 @@ bool dvfp::Start(int width, int height)
+     m_sc2 = true;
+     m_sc2Held = 0;
+     m_sc2HoldImages = IsGazelleBoard() && PropInt("debug.dvfp.hold_images",0);
+-    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, 1), 1, 2);
+-    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, 6), 4, 7);
++    // S7D: each EL stays with the display for about two frame periods (on
++    // screen, then until the next frame replaces it), which at 24 Hz is 83 ms.
++    // With one reader image and 6 buffers the EL decoder then only got about a
++    // frame ahead, and frames went out without their EL. 2 images and 7
++    // buffers keep it several frames ahead (7 buffers with 1 image stalls the
++    // decoder: it has no buffer to decode into).
++    const bool s7d = IsS7dBoard();
++    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, s7d ? 2 : 1), 1, 2);
++    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, s7d ? 7 : 6), 4, 7);
+     if (!StartElDecoder())
+     {
+       m_sc2 = false;
+@@ -1468,10 +1487,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
  {
    uint32_t crc = 0;
    {
