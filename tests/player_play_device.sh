@@ -3,6 +3,8 @@
 # Usage: player_play_device.sh <vlc|kodi> <clip path> <label> [capture second]
 # Saves to /sdcard/players/<label>: dvfel stats and regs at 15 s and at the capture second,
 # 6 VDIN captures at the capture second, logcat and dmesg.
+# Run it in the foreground of an adb shell (su): under nohup or with its output redirected to /sdcard,
+# `am` and `input` fail with "Failed transaction".
 P=$1; CLIP=$2; L=$3; AT=${4:-84}
 DBG=/sys/kernel/debug/dvfel; VC=/sys/class/video_composer
 vc() { for f in receive_count receive_new_count drop_cnt total_get_count total_put_count; do echo "$f $(cat $VC/$f)"; done; echo "fps_info $(cat /sys/class/video/fps_info)"; echo "mode $(cat /sys/class/display/mode)"; }

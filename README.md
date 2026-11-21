@@ -4,8 +4,11 @@
 
 Dolby Vision Profile 7 **FEL** playback on the **onn 4K Pro (2nd gen, `jarvis2`, Amlogic S905X5M / S7D)** with
 [signde](https://github.com/signde)'s VLC FEL and Kodi FEL players. The players are signde's release APKs with
-the onn changes swapped in. All credit for the players and the FEL path goes to signde, djnice, Team CoreELEC
-and VideoLAN / Team Kodi.
+the onn changes swapped in. All credit for the players and the FEL path goes to:
+- [signde](https://github.com/signde): VLC FEL and Kodi FEL for the Fire TV Cube 3, which these builds are based on;
+- [djnice](https://github.com/djnice): the original VLC FEL for Android and its FEL library `libdvfelplay`
+  (signde's VLC FEL is a fork of it; both players use the library), with Team CoreELEC (library copyright);
+- VideoLAN (VLC) and Team Kodi (Kodi).
 
 ## Requirements
 
@@ -16,13 +19,13 @@ and VideoLAN / Team Kodi.
 
 ## Status
 
-Tested on an onn 4K Pro with LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV display, module 2026.11.20.14
-plus the 2026.11.20.15 SurfaceFlinger setting.
+Tested on two onn 4K Pro boxes with module 2026.11.20.15: LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV
+display, and display-led DV to a TV with Dolby Vision.
 
 | Player | State |
 |---|---|
-| VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. VLC doesn't switch the refresh rate itself; with the output forced to 23.976/24 Hz it mostly plays clean, with occasional bursts of a few lost frames per second for some seconds. Display-led DV output with VLC is untested. |
-| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, seeks recover with FEL. Switches to 23.976/24 Hz with module 2026.11.20.15 or later (about one frame lost every 7 s at 24 Hz, a few per seek); with an older module it stays at the current refresh rate (see below). The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
+| VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. VLC doesn't switch the refresh rate itself; with the output forced to 23.976/24 Hz it mostly plays clean, with occasional bursts of a few lost frames per second for some seconds. Display-led DV (P7 FEL movie, 60 Hz): 30 s with every frame paired, none without EL, no frame loss. |
+| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, seeks recover with FEL. Switches to 23.976/24 Hz with module 2026.11.20.15 or later (about one frame lost every 7 s at 24 Hz, a few per seek); with an older module it stays at the current refresh rate (see below). Display-led DV: switches the TV to 2160p24, 30 s with every frame paired, none without EL, 9 frames lost (0.3/s), about 7 per seek. The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
 
 **Kodi and 24 Hz:** the onn firmware wakes SurfaceFlinger only 1 ms after the vsync when part of the screen is
 composed by the GPU (Kodi's GUI layer is; VLC has no such layer). With FEL the present fence comes 2-5 ms after
@@ -44,6 +47,9 @@ adb install -r Kodi-onn.apk
 # Kodi, after install or reboot:
 adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
 ```
+
+On a fresh install, open VLC once with the remote and finish its TV onboarding; until then it stays on the
+splash screen when a video is opened from another app or adb.
 
 ## What changes
 
