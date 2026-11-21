@@ -2,21 +2,74 @@
 
 **Experimental. Use at your own risk.**
 
-Dolby Vision Profile 7 **FEL** playback on the **onn 4K Pro (2nd gen, `jarvis2`, Amlogic S905X5M / S7D)** with
-[signde](https://github.com/signde)'s VLC FEL and Kodi FEL players. The players are signde's release APKs with
-the onn changes swapped in. All credit for the players and the FEL path goes to:
-- [signde](https://github.com/signde): VLC FEL and Kodi FEL for the Fire TV Cube 3, which these builds are based on;
-- [djnice](https://github.com/djnice): the original VLC FEL for Android and its FEL library `libdvfelplay`
-  (signde's VLC FEL is a fork of it; both players use the library), with Team CoreELEC (library copyright);
-- VideoLAN (VLC) and Team Kodi (Kodi).
+Dolby Vision Profile 7 **FEL** (full enhancement layer) playback on the **onn 4K Pro (2nd gen, `jarvis2`, Amlogic
+S905X5M / S7D)** with [signde](https://github.com/signde)'s VLC FEL and Kodi FEL players. The players are signde's
+apps with the onn changes added; the FEL work itself happens in the onn `dvfel` kernel module
+([ONN4k-Dolby-Vision-FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL)).
+
+| FEL active (notice from the module's settings app) | VLC FEL on the "DV FEL All Layers Test" clip (video plane capture) |
+|---|---|
+| ![FEL notice: Dolby Vision FEL, LLDV 499 nits, sent as HDR10](docs/img/fel-overlay.png) | ![All Layers Test clip with the FEL layer composed](docs/img/vlc-fel-all-layers-test.png) |
+
+## Credits
+
+These builds only adapt other people's work to the onn. Credit for the players and the FEL path goes to:
+
+- [djnice](https://github.com/djnice): the original VLC FEL for Android and its FEL library `libdvfelplay`, and the
+  `dvfel` kernel module design. signde's VLC FEL is a fork of djnice's; both players here use the library.
+- [signde](https://github.com/signde): VLC FEL and Kodi FEL for the Fire TV Cube 3
+  ([vlc-fel-android](https://github.com/signde/vlc-fel-android), [xbmc](https://github.com/signde/xbmc)), which
+  these builds are based on.
+- [Team CoreELEC](https://coreelec.org): copyright holder of `libdvfelplay`.
+- [quietvoid](https://github.com/quietvoid): `libdovi` ([dovi_tool](https://github.com/quietvoid/dovi_tool)), used
+  by `libdvfelplay` for the RPU.
+- [VideoLAN](https://www.videolan.org) (VLC) and [Team Kodi](https://kodi.tv) (Kodi).
+
+The module has its own credits in its repository.
 
 ## Requirements
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
-- The onn `dvfel` kernel module (Magisk module), version 2026.11.20.14 or later, loaded so that `/dev/dvfel` exists:
-  [ONN4k-Dolby-Vision-FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL)
-  ([latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest)). Kodi FEL switches to 23.976/24 Hz only with module
-  2026.11.20.15 or later (see below); with .14 it plays FEL at the current refresh rate.
+- The onn `dvfel` Magisk module, **2026.11.20.15 or later**:
+  [ONN4k-Dolby-Vision-FEL releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest).
+  (2026.11.20.14 plays FEL too, but Kodi then stays at the current refresh rate instead of switching to 24 Hz.)
+- A way to install APKs: adb from a computer, or a downloader / file manager app on the box.
+- Dolby Vision Profile 7 FEL files (for example UHD Blu-ray remuxes in MKV).
+
+## Install
+
+1. **Module:** download `onn-dvfel-magisk-<version>.zip` from the module's
+   [releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest), install it in Magisk
+   (Modules → Install from storage) and reboot. Its README covers the output modes (display-led DV or LLDV for TVs
+   without Dolby Vision) and the settings app.
+2. **Players:** download `VLC-onn.apk` and/or `Kodi-onn.apk` from this repo's [releases](../../releases/latest) and
+   install them. They install next to the stock apps as **VLC FEL** (`org.videolan.vlc.fel`) and **Kodi FEL**
+   (`org.xbmc.kodi.fel`). Both are debug-signed, so Android may ask to allow installs from that source.
+
+   With adb (enable Developer options → USB/network debugging on the box first):
+
+   ```sh
+   adb connect <box IP>
+   adb install -r VLC-onn.apk
+   adb install -r Kodi-onn.apk
+   ```
+
+3. **Kodi:** allow it to read your files. In Android's app settings, give Kodi FEL "All files access", or with adb:
+
+   ```sh
+   adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
+   ```
+
+   For 24p films, set Settings → Player → Videos → *Adjust display refresh rate* to *On start/stop*.
+4. **VLC:** open VLC FEL once with the remote and finish its TV setup screens. Until then it stays on the splash screen
+   when a video is opened from another app or adb.
+
+Updating: install the newer APK over the old one (`adb install -r`); settings and libraries are kept.
+
+## Use
+
+Play a Profile 7 FEL file in VLC FEL or Kodi FEL. The module's settings app shows the notice above when FEL is
+active. Kodi FEL logs "MediaCodec: Fire TV hardware FEL active" in kodi.log when it uses the FEL path.
 
 ## Status
 
@@ -36,21 +89,6 @@ for frames without GPU composition). Kodi checks that setting: at 4 ms or more i
 in Kodi; below that it keeps the current rate while FEL plays (24p at 60 Hz with the usual 3:2 cadence). Side
 effect of the setting: a few more missed UI frames when an app starts cold; scrolling and app switching are
 unaffected.
-
-## Install
-
-APKs are on the [Releases](../../releases) page. Both are debug-signed and install next to the stock apps
-(`org.videolan.vlc.fel`, `org.xbmc.kodi.fel`).
-
-```sh
-adb install -r VLC-onn.apk
-adb install -r Kodi-onn.apk
-# Kodi, after install or reboot:
-adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
-```
-
-On a fresh install, open VLC once with the remote and finish its TV onboarding; until then it stays on the
-splash screen when a video is opened from another app or adb.
 
 ## What changes
 
@@ -84,10 +122,13 @@ Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
 
 - `tests/player_play_device.sh <vlc|kodi> <clip> <label> [capture second]`: one play as root on the box; saves dvfel
   stats, registers, video_composer counters, VDIN captures, logcat and dmesg to `/sdcard/players/<label>`.
-  `SEEK=n` adds n forward seeks from 20 s, `TRACE=1` samples the counters and the display mode every second.
+  `SEEK=n` adds n forward seeks from 20 s, `TRACE=1` samples the counters and the display mode every second,
+  `DV=s` logs 2 s of Dolby Vision and video_composer activity from second s.
 - `tests/feldet.py`: FEL check on VDIN captures of the "All Layers Test" clip (edge score ~0.2 without FEL, 2.6+ with FEL).
 
 ## License
 
 GPL-2.0-or-later, like the code it patches (see `LICENSE`). The player sources are at
 [signde/vlc-fel-android](https://github.com/signde/vlc-fel-android) and [signde/xbmc](https://github.com/signde/xbmc).
+Dolby, Dolby Vision and the double-D symbol are trademarks of Dolby Laboratories; this project is not affiliated with
+Dolby, onn / Walmart, Amlogic, VideoLAN or the Kodi Foundation.
