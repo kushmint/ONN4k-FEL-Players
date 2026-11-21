@@ -13,8 +13,9 @@ the onn changes swapped in. All credit for the players and the FEL path goes to:
 ## Requirements
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
-- The onn `dvfel` kernel module (Magisk module), version 2026.11.20.14 or later, loaded so that `/dev/dvfel` exists.
-  It is a separate project and not part of this repo. Kodi FEL switches to 23.976/24 Hz only with module
+- The onn `dvfel` kernel module (Magisk module), version 2026.11.20.14 or later, loaded so that `/dev/dvfel` exists:
+  [ONN4k-Dolby-Vision-FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL)
+  ([latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest)). Kodi FEL switches to 23.976/24 Hz only with module
   2026.11.20.15 or later (see below); with .14 it plays FEL at the current refresh rate.
 
 ## Status
