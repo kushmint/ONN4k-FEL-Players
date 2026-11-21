@@ -21,6 +21,8 @@ T0=$(cut -d. -f1 /proc/uptime)
 if [ -n "$TRACE" ]; then (while [ $(( $(cut -d. -f1 /proc/uptime) - T0 )) -lt $AT ]; do echo "$(cut -d' ' -f1 /proc/uptime) $(cat /sys/class/display/mode) $(cat $VC/drop_cnt) | $(grep -E '^el in' $DBG/stats) | $(grep -E '^bl paired' $DBG/stats)" >> $O/trace.txt; sleep 1; done) & fi
 # EARLY=n: captures back to back over the first seconds, to see the picture before the EL arrives
 if [ -n "$EARLY" ]; then n=0; cd /data/temp; while [ $n -lt $EARLY ]; do n=$((n+1)); /vendor/bin/screencatch -m -t 1 -p /data/temp 0 0 3840 2160 960 540 >/dev/null 2>&1; mv /data/temp/1.bmp $O/early$n.bmp; echo "early$n $(cut -d' ' -f1 /proc/uptime)" >> $O/early_times.txt; done; fi
+# DV=s: at second s, 2 s of DV wait/toggle logs (debug_dolby 8) and video_composer logs (print_flag) -> dvwin.txt
+if [ -n "$DV" ]; then (sleep $((DV - ($(cut -d. -f1 /proc/uptime) - T0))); P1=/sys/module/aml_media/parameters/debug_dolby; dmesg -c >/dev/null; echo 8 > $P1; echo 0xff > $VC/print_flag; sleep 2; echo 0 > $VC/print_flag; echo 0 > $P1; dmesg -c > $O/dvwin.txt) & fi
 sleep $((15 - ($(cut -d. -f1 /proc/uptime) - T0))); cat $DBG/stats > $O/stats_t15.txt; cat $DBG/regs > $O/regs_t15.txt; vc > $O/vc_t15.txt
 # SEEK=n: n forward seeks (DPAD right) 5 s apart from 20 s
 if [ -n "$SEEK" ]; then sleep 5; n=0; while [ $n -lt $SEEK ]; do n=$((n+1)); input keyevent KEYCODE_DPAD_RIGHT; echo "seek$n $(cut -d' ' -f1 /proc/uptime)" >> $O/seeks.txt; sleep 5; done; fi

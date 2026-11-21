@@ -11,18 +11,27 @@ and VideoLAN / Team Kodi.
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
 - The onn `dvfel` kernel module (Magisk module), version 2026.11.20.14 or later, loaded so that `/dev/dvfel` exists.
-  It is a separate project and not part of this repo.
+  It is a separate project and not part of this repo. Kodi FEL switches to 23.976/24 Hz only with module
+  2026.11.20.15 or later (see below); with .14 it plays FEL at the current refresh rate.
 
 ## Status
 
-Tested on an onn 4K Pro with LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV display, module 2026.11.20.14.
+Tested on an onn 4K Pro with LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV display, module 2026.11.20.14
+plus the 2026.11.20.15 SurfaceFlinger setting.
 
 | Player | State |
 |---|---|
-| VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. Also clean with the output forced to 24 Hz. Display-led DV output with VLC is untested. |
-| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. While FEL is active Kodi stays at the current refresh rate (60 Hz) instead of switching to 24 Hz (see below). The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
+| VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. VLC doesn't switch the refresh rate itself; with the output forced to 23.976/24 Hz it mostly plays clean, with occasional bursts of a few lost frames per second for some seconds. Display-led DV output with VLC is untested. |
+| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, seeks recover with FEL. Switches to 23.976/24 Hz with module 2026.11.20.15 or later (about one frame lost every 7 s at 24 Hz, a few per seek); with an older module it stays at the current refresh rate (see below). The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
 
-**Kodi and 24 Hz:** with hardware FEL at a 23.976/24 Hz output, about a third of Kodi's frames are lost in the onn's video path (VLC isn't affected). So the onn Kodi build keeps the current rate while FEL plays; non-FEL videos still switch as set in Kodi. 24p at 60 Hz has the usual 3:2 cadence.
+**Kodi and 24 Hz:** the onn firmware wakes SurfaceFlinger only 1 ms after the vsync when part of the screen is
+composed by the GPU (Kodi's GUI layer is; VLC has no such layer). With FEL the present fence comes 2-5 ms after
+the vsync, so SurfaceFlinger skipped about every third vsync, and at 23.976/24 Hz each skip dropped a frame.
+Module 2026.11.20.15 sets `debug.sf.early_gl_phase_offset_ns=4000000` at boot (4 ms, the firmware's own offset
+for frames without GPU composition). Kodi checks that setting: at 4 ms or more it switches the refresh rate as set
+in Kodi; below that it keeps the current rate while FEL plays (24p at 60 Hz with the usual 3:2 cadence). Side
+effect of the setting: a few more missed UI frames when an app starts cold; scrolling and app switching are
+unaffected.
 
 ## Install
 
@@ -49,7 +58,8 @@ adb shell appops set org.xbmc.kodi.fel MANAGE_EXTERNAL_STORAGE allow
 
 **Kodi** (`patches/onn-kodi.patch`, against signde/xbmc `Piers` 870b10cab4): device checks accept `jarvis2`, profile 7
 takes the DV decoder path on displays without DV (LLDV), FEL mode picks the `dvhe` decoder instead of the AV1 one,
-and the refresh rate stays put while hardware FEL is active.
+and the refresh rate stays put while hardware FEL is active unless SurfaceFlinger is set up for it (module
+2026.11.20.15 or later).
 
 Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
 
