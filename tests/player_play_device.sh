@@ -12,7 +12,8 @@ vc() { for f in receive_count receive_new_count drop_cnt total_get_count total_p
 case $P in
   vlc)  PKG=org.videolan.vlc.fel; CMP=$PKG/org.videolan.vlc.gui.video.VideoPlayerActivity;;
   kodi) PKG=org.xbmc.kodi.fel; CMP=;;
-  *) echo "usage: $0 <vlc|kodi> <clip> <label> [capture second]"; exit 2;;
+  pkg:*) PKG=${P#pkg:}; CMP=;;   # any other player: pkg:<package name> (VIEW intent)
+  *) echo "usage: $0 <vlc|kodi|pkg:name> <clip> <label> [capture second]"; exit 2;;
 esac
 input keyevent KEYCODE_WAKEUP; am force-stop org.dvfel.dvfptest; am force-stop org.videolan.vlc.fel; am force-stop org.xbmc.kodi.fel; sleep 3
 logcat -c; dmesg -c >/dev/null

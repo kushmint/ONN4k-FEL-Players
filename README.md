@@ -4,8 +4,10 @@
 
 Dolby Vision Profile 7 **FEL** (full enhancement layer) playback on the **onn 4K Pro (2nd gen, `jarvis2`, Amlogic
 S905X5M / S7D)** with [signde](https://github.com/signde)'s VLC FEL and Kodi FEL players. The players are signde's
-apps with the onn changes added; the FEL work itself happens in the onn `dvfel` kernel module
-([ONN4k-Dolby-Vision-FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL)).
+apps with the onn changes added; the FEL work itself happens in the onn `dvfel` kernel module:
+**[ONN4k-Dolby-Vision-FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL)**
+([releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)). Install the module first; the players
+need it for FEL.
 
 | FEL active (notice from the module's settings app) | VLC FEL on the "DV FEL All Layers Test" clip (video plane capture) |
 |---|---|
@@ -30,9 +32,12 @@ The module has its own credits in its repository.
 ## Requirements
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
-- The onn `dvfel` Magisk module, **2026.11.20.15 or later**:
-  [ONN4k-Dolby-Vision-FEL releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest).
-  (2026.11.20.14 plays FEL too, but Kodi then stays at the current refresh rate instead of switching to 24 Hz.)
+- The onn `dvfel` Magisk module, **2026.11.26.10 or later**:
+  [ONN4k-Dolby-Vision-FEL v2026.11.26.10](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/tag/v2026.11.26.10) (or the [latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest)).
+  It sets the decoder buffers that make FEL smooth at 23.976/24 Hz. Older modules still work with these players,
+  with the old behaviour: from 2026.11.20.15 they play FEL at 24 Hz with a visible stutter (a frame repeated about
+  once every few seconds, mostly on display-led DV); 2026.11.20.14 plays FEL, but Kodi then stays at the current
+  refresh rate.
 - A way to install APKs: adb from a computer, or a downloader / file manager app on the box.
 - Dolby Vision Profile 7 FEL files (for example UHD Blu-ray remuxes in MKV).
 
@@ -71,15 +76,34 @@ Updating: install the newer APK over the old one (`adb install -r`); settings an
 Play a Profile 7 FEL file in VLC FEL or Kodi FEL. The module's settings app shows the notice above when FEL is
 active. Kodi FEL logs "MediaCodec: Fire TV hardware FEL active" in kodi.log when it uses the FEL path.
 
+## Changes in v2026.11.26
+
+- **Smooth FEL at 23.976/24 Hz** with module 2026.11.26.10 or later, on display-led Dolby Vision and on LLDV. The
+  stutter of earlier builds (a frame repeated about once a second to once every few seconds, worst on display-led DV)
+  is gone: the enhancement-layer decoder ran out of output buffers at every keyframe, so the keyframe's EL came
+  100+ ms late and the module had to hold the picture. The module now gives the decoder more buffers; the FEL
+  library accepts the module's EL buffer setting (`debug.dvfp.sc2_buffers=11`; it was capped at 7).
+  Full P7 FEL movie over SMB, Kodi FEL, display-led DV, 2160p24, 150 s plays: old module 89-176 repeated and 8-45
+  lost frames, now 0-1 repeated, 0 lost, every frame with its EL. LLDV: 0 repeated, 0 lost. VLC FEL at forced 24 Hz:
+  repeats 29 -> 7, lost 23 -> 0 per 70 s.
+- **Kodi: Dolby Vision profile 8.1 (and other single-layer DV) plays as Dolby Vision.** Kodi used to send it to the
+  plain HEVC decoder as HDR10 when the TV doesn't report Dolby Vision (LLDV setups); the box's HDR badge showed HDR10.
+  It now takes the Dolby Vision decoder; the badge shows Dolby Vision.
+- **Kodi: no green picture when FEL can't start** for a profile 7 file (for example a P7 file without its
+  enhancement layer). It now converts the stream to profile 8.1 instead of passing the profile 7 metadata on raw.
+
+Known: UHD Blu-ray ISOs / BDMV folders play as HDR10 in Kodi (Kodi drops the disc's Dolby Vision stream, also
+upstream). Use MKV remuxes for Dolby Vision.
+
 ## Status
 
-Tested on two onn 4K Pro boxes with module 2026.11.20.15: LLDV output (DV as HDR10, 4:2:2 12-bit) to a non-DV
-display, and display-led DV to a TV with Dolby Vision.
+Tested on two onn 4K Pro boxes, module 2026.11.20.15 and (v2026.11.26) 2026.11.26.10: LLDV output (DV as HDR10,
+4:2:2 12-bit) to a non-DV display, and display-led DV to a TV with Dolby Vision.
 
 | Player | State |
 |---|---|
 | VLC FEL (`VLC-onn.apk`) | Works. FEL on the "DV FEL All Layers Test" clip and on a P7 FEL movie: every frame paired, no frame loss in playback, seeks recover with FEL. VLC doesn't switch the refresh rate itself; with the output forced to 23.976/24 Hz it mostly plays clean, with occasional bursts of a few lost frames per second for some seconds. Display-led DV (P7 FEL movie, 60 Hz): 30 s with every frame paired, none without EL, no frame loss. |
-| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, seeks recover with FEL. Switches to 23.976/24 Hz with module 2026.11.20.15 or later (about one frame lost every 7 s at 24 Hz, a few per seek); with an older module it stays at the current refresh rate (see below). Display-led DV: switches the TV to 2160p24, 30 s with every frame paired, none without EL, 9 frames lost (0.3/s), about 7 per seek. The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
+| Kodi FEL (`Kodi-onn.apk`) | Works. Built from source with `patches/onn-kodi.patch`. P7 FEL movie: every frame paired, seeks recover with FEL. Switches to 23.976/24 Hz with module 2026.11.20.15 or later; with 2026.11.26.10 at 2160p24: 0 frames lost and 0-1 repeated in 150 s of a full movie over SMB on display-led DV, none without EL; a few lost at startup and per seek. With a module older than .15 it stays at the current refresh rate (see below). Profile 8.1 / 5 play as Dolby Vision. Display-led DV: switches the TV to 2160p24, every frame paired, none without EL. The "All Layers Test" clip stalls Kodi (unsupported upstream as well). |
 
 **Kodi and 24 Hz:** the onn firmware wakes SurfaceFlinger only 1 ms after the vsync when part of the screen is
 composed by the GPU (Kodi's GUI layer is; VLC has no such layer). With FEL the present fence comes 2-5 ms after
@@ -99,12 +123,14 @@ unaffected.
 - The S7D Codec2 decoder returns rounded output times (8257999 for 8258000). The EL is queued with the matching
   committed time, so the kernel's exact pairing and the RPU lookup work.
 - On the onn the EL decoder gets 2 reader images and 7 buffers (the display holds each EL for about two frame
-  periods; with fewer, frames went out without their EL at 24 Hz).
+  periods; with fewer, frames went out without their EL at 24 Hz). `debug.dvfp.sc2_buffers` accepts up to 11; the
+  module sets 11 together with a larger decoder margin.
 
 **Kodi** (`patches/onn-kodi.patch`, against signde/xbmc `Piers` 870b10cab4): device checks accept `jarvis2`, profile 7
 takes the DV decoder path on displays without DV (LLDV), FEL mode picks the `dvhe` decoder instead of the AV1 one,
-and the refresh rate stays put while hardware FEL is active unless SurfaceFlinger is set up for it (module
-2026.11.20.15 or later).
+the refresh rate stays put while hardware FEL is active unless SurfaceFlinger is set up for it (module
+2026.11.20.15 or later), profile 8 also takes the DV decoder on the onn, and a profile 7 stream that can't use FEL
+is converted to 8.1.
 
 Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
 
@@ -124,6 +150,8 @@ Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
   stats, registers, video_composer counters, VDIN captures, logcat and dmesg to `/sdcard/players/<label>`.
   `SEEK=n` adds n forward seeks from 20 s, `TRACE=1` samples the counters and the display mode every second,
   `DV=s` logs 2 s of Dolby Vision and video_composer activity from second s.
+- `tests/fix_clip_pts.py`: rebuilds a test clip whose video timestamps were lost in a raw HEVC remux (decode-order
+  times on a B-frame stream make players drop about a third of the frames), taking the times from the source MKV.
 - `tests/feldet.py`: FEL check on VDIN captures of the "All Layers Test" clip (edge score ~0.2 without FEL, 2.6+ with FEL).
 
 ## License
