@@ -33,7 +33,7 @@ The module has its own credits in its repository.
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
 - The onn `dvfel` Magisk module, **2026.11.26.10 or later**:
-  [ONN4k-Dolby-Vision-FEL v2026.11.26.10](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/tag/v2026.11.26.10) (or the [latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest)).
+  [ONN4k-Dolby-Vision-FEL latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest) (currently v2026.11.26.11, kernel module 2026.11.26.10).
   It sets the decoder buffers that make FEL smooth at 23.976/24 Hz. Older modules still work with these players,
   with the old behaviour: from 2026.11.20.15 they play FEL at 24 Hz with a visible stutter (a frame repeated about
   once every few seconds, mostly on display-led DV); 2026.11.20.14 plays FEL, but Kodi then stays at the current
