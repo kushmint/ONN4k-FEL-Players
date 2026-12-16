@@ -79,8 +79,8 @@ active. Kodi FEL logs "MediaCodec: Fire TV hardware FEL active" in kodi.log when
 ## Changes in v2026.12.16
 
 - **FEL library updated to signde's latest** (vlc-fel-android `gazelle-fel` 4b0b54a). It brings djnice's frame-cadence
-  fix (VLC FEL v0.2.16): when a frame's timestamp lands near the middle between two vsyncs, the library uses the
-  previous frame's slot to pick one, so timing jitter no longer puts two frames on the same vsync. Both players carry
+  fix (from his vlc-fel-android v0.2.16-poc, backported by signde): when a frame's timestamp lands near the middle
+  between two vsyncs, the library uses the previous frame's slot to pick one, so timing jitter no longer puts two frames on the same vsync. Both players carry
   the new library; nothing else changes (Kodi FEL is the same build with the library replaced).
   Checked on both boxes with module 2026.12.05.2 (kernel module 2026.12.04.1), 30 s of steady play each: VLC FEL
   at 60 Hz and forced 23.976 Hz, Kodi FEL at 23.976 Hz and signde's FEL metadata test clip: every frame paired, none
