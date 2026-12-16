@@ -33,7 +33,7 @@ The module has its own credits in its repository.
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
 - The onn `dvfel` Magisk module, **2026.11.26.10 or later**:
-  [ONN4k-Dolby-Vision-FEL latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest) (currently v2026.11.26.11, kernel module 2026.11.26.10).
+  [ONN4k-Dolby-Vision-FEL latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest) (currently v2026.12.07.2).
   It sets the decoder buffers that make FEL smooth at 23.976/24 Hz. Older modules still work with these players,
   with the old behaviour: from 2026.11.20.15 they play FEL at 24 Hz with a visible stutter (a frame repeated about
   once every few seconds, mostly on display-led DV); 2026.11.20.14 plays FEL, but Kodi then stays at the current
@@ -76,6 +76,19 @@ Updating: install the newer APK over the old one (`adb install -r`); settings an
 Play a Profile 7 FEL file in VLC FEL or Kodi FEL. The module's settings app shows the notice above when FEL is
 active. Kodi FEL logs "MediaCodec: Fire TV hardware FEL active" in kodi.log when it uses the FEL path.
 
+## Changes in v2026.12.16
+
+- **FEL library updated to signde's latest** (vlc-fel-android `gazelle-fel` 4b0b54a). It brings djnice's frame-cadence
+  fix (VLC FEL v0.2.16): when a frame's timestamp lands near the middle between two vsyncs, the library uses the
+  previous frame's slot to pick one, so timing jitter no longer puts two frames on the same vsync. Both players carry
+  the new library; nothing else changes (Kodi FEL is the same build with the library replaced).
+  Checked on both boxes with module 2026.12.05.2 (kernel module 2026.12.04.1), 30 s of steady play each: VLC FEL
+  at 60 Hz and forced 23.976 Hz, Kodi FEL at 23.976 Hz and signde's FEL metadata test clip: every frame paired, none
+  without EL, 0 lost (LLDV and display-led DV). FEL composition on the "All Layers Test" clip as before.
+- **The onn changes are offered upstream** to signde:
+  [vlc-fel-android #1](https://github.com/signde/vlc-fel-android/pull/1) (the library) and
+  [xbmc #1](https://github.com/signde/xbmc/pull/1) (Kodi FEL).
+
 ## Changes in v2026.11.26
 
 - **Smooth FEL at 23.976/24 Hz** with module 2026.11.26.10 or later, on display-led Dolby Vision and on LLDV. The
@@ -97,7 +110,7 @@ upstream). Use MKV remuxes for Dolby Vision.
 
 ## Status
 
-Tested on two onn 4K Pro boxes, module 2026.11.20.15 and (v2026.11.26) 2026.11.26.10: LLDV output (DV as HDR10,
+Tested on two onn 4K Pro boxes, module 2026.11.20.15, (v2026.11.26) 2026.11.26.10 and (v2026.12.16) 2026.12.05.2: LLDV output (DV as HDR10,
 4:2:2 12-bit) to a non-DV display, and display-led DV to a TV with Dolby Vision.
 
 | Player | State |
@@ -116,7 +129,7 @@ unaffected.
 
 ## What changes
 
-**libdvfelplay** (`patches/onn-libdvfelplay.patch`, against signde/vlc-fel-android `gazelle-fel`), used by both players:
+**libdvfelplay** (`patches/onn-libdvfelplay.patch`, against signde/vlc-fel-android `gazelle-fel` 4b0b54a), used by both players:
 - Board `s7d` uses the Dolby Vision hardware composer, like `sc2` and `gazelle`.
 - EL decoder `c2.amlogic.hevc.decoder` (the onn has no OMX decoder).
 - No module installer on `s7d`; the Magisk module loads `dvfel`.
@@ -132,7 +145,8 @@ the refresh rate stays put while hardware FEL is active unless SurfaceFlinger is
 2026.11.20.15 or later), profile 8 also takes the DV decoder on the onn, and a profile 7 stream that can't use FEL
 is converted to 8.1.
 
-Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md`.
+Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md` (the texts of the upstream pull requests
+[vlc-fel-android #1](https://github.com/signde/vlc-fel-android/pull/1) and [xbmc #1](https://github.com/signde/xbmc/pull/1)).
 
 ## Build
 
