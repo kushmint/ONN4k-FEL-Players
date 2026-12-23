@@ -28,12 +28,12 @@ Rechecked after rebasing onto 4b0b54a (with your vsync-midpoint cadence change),
 - VLC, `DV FEL All Layers Test`: FEL composition, edge score 2.4-3.1.
 - Kodi FEL with this library, Grinch at 23.976 Hz: 727 paired, 0 without EL, 0 lost; your metadata test clip: 725 paired, 0 without EL, 0 lost.
 
-After the review changes, on a Dolby Vision TV:
+After the review changes:
 
-- VLC, Grinch at 60 Hz and forced 24 Hz, 50 s each, twice (before the output check was added): 0 lost and 0 without EL outside startup and seeks.
+- VLC on a Dolby Vision TV, Grinch at 60 Hz and forced 24 Hz, 50 s each, twice (before the output check was added): 0 lost and 0 without EL outside startup and seeks.
 - VLC with the final library, LLDV on an HDR10 TV, the same clip at 60 Hz and forced 24 Hz: 0 lost and 0 without EL in steady playback; 10-17 lost at the start and 27-37 at a seek.
 - VLC with the module's output off: Grinch plays as profile 8.1.
 - Kodi FEL with the final library, Grinch at 24 and 60 Hz, on the Dolby Vision TV and in LLDV on an HDR10 TV: 0 lost and 0 without EL in steady playback.
 - Not tested on a Cube 3.
 
-At 60 Hz, use onn module v2026.12.22.4 or later: with older ones, VLC can show green flashes at 60 Hz (a module bug).
+At 60 Hz, use onn module v2026.12.23.1 or later: with older ones, VLC can show green flashes at 60 Hz (a module bug).

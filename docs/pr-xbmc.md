@@ -6,7 +6,7 @@ Opened as https://github.com/signde/xbmc/pull/1 on 2026-12-16. Current text:
 
 This lets Kodi FEL use the hardware FEL path on the onn 4K Pro (`jarvis2`, board `s7d`), together with the libdvfelplay change in [signde/vlc-fel-android#1](https://github.com/signde/vlc-fel-android/pull/1). The kernel side is the onn dvfel Magisk module: https://github.com/kushmint/ONN4k-Dolby-Vision-FEL
 
-Every change is limited to `jarvis2`, so nothing changes on the Cube 3:
+Every behaviour change is limited to `jarvis2`; on the Cube 3 only the FEL status check changes from text to a bool:
 
 1. **`Splash.java.in`**: accept `jarvis2` with manufacturer `onn` as well as the Cube 3.
 2. **FEL device check**: `CJNIBuild::DEVICE == "gazelle"` also accepts `"jarvis2"`.
