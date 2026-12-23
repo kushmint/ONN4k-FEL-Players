@@ -1,37 +1,160 @@
+diff --git a/docs/README.FireTV-FEL.md b/docs/README.FireTV-FEL.md
+index 576f0bb745..b031da0dd9 100644
+--- a/docs/README.FireTV-FEL.md
++++ b/docs/README.FireTV-FEL.md
+@@ -1,9 +1,9 @@
+-# Kodi FEL for Fire TV Cube 3
++# Kodi FEL for Fire TV Cube 3 and onn 4K Pro (2nd gen)
+ 
+ **Experimental software. Use at your own risk.**
+ 
+-Experimental Kodi **22.0 RC2 (Piers)** fork for **Amazon Fire TV Cube 3 (Gazelle)**. Installs
+-separately from official Kodi as **Kodi FEL** (`org.xbmc.kodi.fel`), with its own
++Experimental Kodi **22.0 RC2 (Piers)** fork for **Amazon Fire TV Cube 3 (Gazelle)** and
++**onn 4K Pro (2nd gen, jarvis2)**. Installs separately from official Kodi as **Kodi FEL** (`org.xbmc.kodi.fel`), with its own
+ settings and app storage. Other devices show an unsupported-device warning and exit.
+ 
+ Built on [Kodi](https://github.com/xbmc/xbmc) and
+@@ -18,6 +18,8 @@ feeds the hardware Dolby Vision composer.
+ - [Fire TV AV](https://github.com/signde/firetv-passthrough/releases) Magisk module with FEL enabled. Use v0.2.8 or later for the Dolby Digital and Dolby Digital Plus sync fix.
+ - Dolby Vision display and unencrypted Profile 7 FEL media.
+ 
++For the onn, see [onn 4K Pro (2nd gen)](#onn-4k-pro-2nd-gen).
++
+ ## Installation
+ 
+ Install the Kodi FEL APK directly; official Kodi can remain installed. To reuse
+@@ -28,6 +30,22 @@ Magisk module; installing Kodi afterward needs no additional reboot.
+ Keep MediaCodec Surface hardware acceleration enabled. Kodi FEL uses Kodi’s
+ standard audio engine. The player itself does not install kernel modules.
+ 
++## onn 4K Pro (2nd gen)
++
++- Rooted onn 4K Pro (2nd gen) with the
++  [ONN 4K Dolby Vision FEL](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases)
++  Magisk module, v2026.11.26.10 or later. Reboot after installing it. The Fire TV AV module
++  and its picture settings are for the Cube only.
++- The module picks the output for the display: Dolby Vision on Dolby Vision displays,
++  low-latency Dolby Vision signalled as HDR10 on HDR10 displays that accept 4:2:2 12-bit,
++  otherwise off. Profile 7 FEL and profile 8 use the first two. When the module reports its
++  output as off, FEL is not used: they play as profile 8.1 on Dolby Vision displays and as
++  HDR10 on others. Older modules do not report it.
++- Without the module, or when FEL cannot start, profile 7 is always converted to profile 8.1.
++- **Refresh rate:** FEL at 23.976/24 Hz needs `debug.sf.early_gl_phase_offset_ns` at 4 ms or
++  more, which the module sets at boot since v2026.11.20.15. With an older module Kodi keeps the
++  current refresh rate during FEL playback instead of losing about a third of the frames.
++
+ ## 4K chroma settings
+ 
+ Kodi FEL **22.0 RC2 experimental.3** adds support for these options during MediaCodec Surface playback.
 diff --git a/tools/android/packaging/xbmc/src/Splash.java.in b/tools/android/packaging/xbmc/src/Splash.java.in
-index 072e22af0e..7c297d752c 100644
+index 072e22af0e..0e65cd795f 100644
 --- a/tools/android/packaging/xbmc/src/Splash.java.in
 +++ b/tools/android/packaging/xbmc/src/Splash.java.in
-@@ -723,8 +723,12 @@ public class Splash extends Activity
+@@ -721,14 +721,18 @@ public class Splash extends Activity
+   {
+     super.onCreate(savedInstanceState);
  
-     // This fork relies on the Cube 3 video driver and companion Magisk module.
+-    // This fork relies on the Cube 3 video driver and companion Magisk module.
++    // This fork relies on the video driver of these devices and their companion Magisk module.
      // Reject unsupported hardware before loading the native player or requesting permissions.
 -    if (!"gazelle".equals(Build.DEVICE) || !"AFTGAZL".equals(Build.MODEL)
 -        || !"Amazon".equalsIgnoreCase(Build.MANUFACTURER))
+-    {
+-      showErrorDialog(this, "Fire TV Cube 3 required",
+-                      "Kodi FEL is a Fire TV Cube (3rd generation, Gazelle) fork. "
+-                          + "This device is not supported. Please install standard Kodi instead.");
 +    final boolean cube3 = "gazelle".equals(Build.DEVICE) && "AFTGAZL".equals(Build.MODEL)
 +        && "Amazon".equalsIgnoreCase(Build.MANUFACTURER);
 +    // onn 4K Pro (2nd generation) with the onn dvfel Magisk module
 +    final boolean onn4kPro = "jarvis2".equals(Build.DEVICE)
 +        && "onn".equalsIgnoreCase(Build.MANUFACTURER);
 +    if (!cube3 && !onn4kPro)
-     {
-       showErrorDialog(this, "Fire TV Cube 3 required",
-                       "Kodi FEL is a Fire TV Cube (3rd generation, Gazelle) fork. "
++    {
++      showErrorDialog(this, "Unsupported device",
++                      "Kodi FEL supports the Fire TV Cube (3rd generation) and the "
++                          + "onn 4K Pro (2nd generation). This device is not supported. Please install standard Kodi instead.");
+       return;
+     }
+ 
+diff --git a/xbmc/cores/DataCacheCore.cpp b/xbmc/cores/DataCacheCore.cpp
+index 5be1d3878c..69ce3e1e3f 100644
+--- a/xbmc/cores/DataCacheCore.cpp
++++ b/xbmc/cores/DataCacheCore.cpp
+@@ -626,10 +626,17 @@ std::string CDataCacheCore::GetVideoFireTVInfo()
+   return m_playerVideoInfo.fireTVInfo;
+ }
+ 
+-void CDataCacheCore::SetVideoFELStatus(std::string value)
++void CDataCacheCore::SetVideoFELStatus(std::string value, bool active)
+ {
+   std::unique_lock lock(m_videoPlayerSection);
+   m_playerVideoInfo.felStatus = std::move(value);
++  m_playerVideoInfo.felActive = active;
++}
++
++bool CDataCacheCore::IsVideoFELActive()
++{
++  std::unique_lock lock(m_videoPlayerSection);
++  return m_playerVideoInfo.felActive;
+ }
+ 
+ std::string CDataCacheCore::GetVideoFELStatus()
+diff --git a/xbmc/cores/DataCacheCore.h b/xbmc/cores/DataCacheCore.h
+index e5707e1e3d..a46b493bc6 100644
+--- a/xbmc/cores/DataCacheCore.h
++++ b/xbmc/cores/DataCacheCore.h
+@@ -32,8 +32,10 @@ public:
+   // Read-only Fire TV source metadata and FEL pipeline status for diagnostics.
+   void SetVideoFireTVInfo(std::string info);
+   std::string GetVideoFireTVInfo();
+-  void SetVideoFELStatus(std::string status);
++  // status is display text only; use IsVideoFELActive() for decisions.
++  void SetVideoFELStatus(std::string status, bool active = false);
+   std::string GetVideoFELStatus();
++  bool IsVideoFELActive();
+ 
+   // player video info
+   void SetVideoDecoderName(std::string name, bool isHw);
+@@ -238,6 +240,7 @@ protected:
+   {
+     std::string fireTVInfo;
+     std::string felStatus;
++    bool felActive{false};
+     std::string decoderName;
+     bool isHwDecoder;
+     std::string deintMethod;
+diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.cpp
+index 9347d0c480..48943b6441 100644
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.cpp
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.cpp
+@@ -56,7 +56,7 @@ CAndroidFEL::Result CAndroidFEL::Prepare(const uint8_t* input,
+       CServiceBroker::GetDataCacheCore().SetVideoFELStatus("FEL unavailable");
+       return Result::FALLBACK;
+     }
+-    CServiceBroker::GetDataCacheCore().SetVideoFELStatus("FEL decoder active");
++    CServiceBroker::GetDataCacheCore().SetVideoFELStatus("FEL decoder active", true);
+   }
+ 
+   if (dvfp_filter(m_handle, input, size, &output, &outputSize) != 0 || !output || !outputSize)
 diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.h b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.h
-index 9c2d1876a0..7aa3249d54 100644
+index 9c2d1876a0..d12a913345 100644
 --- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.h
 +++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/AndroidFEL.h
-@@ -10,6 +10,9 @@
+@@ -10,6 +10,12 @@
  
  #include <cstddef>
  #include <cstdint>
 +#include <cstdlib>
++#include <string>
 +
++#if defined(__ANDROID__)
 +#include <sys/system_properties.h>
++#endif
  
  struct dvfp;
  
-@@ -31,6 +34,21 @@ public:
+@@ -31,6 +37,19 @@ public:
    CAndroidFEL& operator=(const CAndroidFEL&) = delete;
  
    static bool IsAvailable();
@@ -45,28 +168,44 @@ index 9c2d1876a0..7aa3249d54 100644
 +  // current refresh rate instead.
 +  static bool RefreshRateSwitchSafe()
 +  {
-+    char value[PROP_VALUE_MAX] = {};
-+    return __system_property_get("debug.sf.early_gl_phase_offset_ns", value) > 0 &&
-+           std::atoll(value) >= 4000000;
++    return std::atoll(Property("debug.sf.early_gl_phase_offset_ns").c_str()) >= 4000000;
 +  }
 +
    Result Prepare(const uint8_t* input, size_t size, const uint8_t*& output, size_t& outputSize);
    void Commit(int64_t mediaCodecPtsUs);
    void Drop();
+@@ -38,6 +57,17 @@ public:
+   bool IsActive() const { return m_handle != nullptr; }
+ 
+ private:
++  // Empty when unset (and in the host tests)
++  static std::string Property([[maybe_unused]] const char* name)
++  {
++#if defined(__ANDROID__)
++    char value[PROP_VALUE_MAX] = {};
++    if (__system_property_get(name, value) > 0)
++      return value;
++#endif
++    return {};
++  }
++
+   dvfp* m_handle{nullptr};
+   int m_width;
+   int m_height;
 diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
-index 1d5100ddb3..028cedd7c6 100644
+index bfc4e1ffca..f934dcc427 100644
 --- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
 +++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.cpp
-@@ -612,7 +612,20 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
+@@ -614,7 +614,20 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
          const bool notHasHDR10fallback =
              (m_hints.dovi.dv_profile == 4 || m_hints.dovi.dv_profile == 5);
  
 -        if (mediaCodecSupportsDovi && (displaySupportsDovi || notHasHDR10fallback))
-+        // The onn 4K Pro (jarvis2) dvfel module sends FEL to displays without Dolby
-+        // Vision as low-latency Dolby Vision signalled as HDR10, so profile 7 takes the
-+        // FEL path there whatever the display reports. Single-layer profile 8 also
-+        // takes the dvhe decoder there: it is shown as low-latency Dolby Vision too, and
-+        // the generic HEVC decoder path drops about a third of the frames at 24 Hz.
++        // The onn 4K Pro (jarvis2) dvfel module sends Dolby Vision to displays without it
++        // as low-latency Dolby Vision signalled as HDR10. Android does not report that, so
++        // profiles 7 (FEL) and 8 take the Dolby Vision decoder there whatever the display
++        // reports. With the module's output off, libdvfelplay reports FEL as not available and
++        // they play as HDR10 as usual.
 +        bool felWithoutDisplayDovi{false};
 +#ifdef HAS_ANDROID_DVFELPLAY
 +        felWithoutDisplayDovi = (m_hints.dovi.dv_profile == 7 || m_hints.dovi.dv_profile == 8) &&
@@ -79,7 +218,7 @@ index 1d5100ddb3..028cedd7c6 100644
          {
            m_mime = "video/dolby-vision";
            m_formatname = isDvhe ? "amc-dvhe" : "amc-dvh1";
-@@ -620,7 +633,8 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
+@@ -622,7 +635,8 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
  
  #ifdef HAS_ANDROID_DVFELPLAY
            if (m_hints.dovi.dv_profile == 7 && m_render_surface && !m_hints.cryptoSession &&
@@ -89,7 +228,22 @@ index 1d5100ddb3..028cedd7c6 100644
            {
              m_fel = std::make_unique<CAndroidFEL>(m_hints.width, m_hints.height);
              m_felFallbackConvertDovi = convertDovi;
-@@ -652,6 +666,12 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
+@@ -632,6 +646,14 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
+             doviZeroLevel5 = false;
+             CLog::Log(LOGINFO, "MediaCodec: probing Profile 7 for Fire TV FEL");
+           }
++          else if (m_hints.dovi.dv_profile == 7 && !m_hints.cryptoSession &&
++                   CJNIBuild::DEVICE == "jarvis2")
++          {
++            // No FEL session (helper missing, or no render surface): nothing composes the
++            // enhancement layer on the onn 4K Pro, and an unconverted profile 7 RPU is then
++            // composed against a missing layer (green). Always convert to profile 8.1.
++            convertDovi = true;
++          }
+ #endif
+ 
+           switch (m_hints.dovi.dv_profile)
+@@ -654,6 +676,12 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
                // set profile 8 when converting
                if (convertDovi && CJNIBase::GetSDKVersion() >= 27)
                  profile = CJNIMediaCodecInfoCodecProfileLevel::DolbyVisionProfileDvheSt;
@@ -102,7 +256,7 @@ index 1d5100ddb3..028cedd7c6 100644
  
                // Profile 7 is not commonly supported. Not setting the profile here
                // allows to pick the first available Dolby Vision codec.
-@@ -1213,7 +1233,11 @@ bool CDVDVideoCodecAndroidMediaCodec::AddData(const DemuxPacket &packet)
+@@ -1236,7 +1264,11 @@ bool CDVDVideoCodecAndroidMediaCodec::AddData(const DemuxPacket &packet)
            m_fel.reset();
            if (m_bitstream)
            {
@@ -115,6 +269,23 @@ index 1d5100ddb3..028cedd7c6 100644
              m_bitstream->SetDoviZeroLevel5(m_felFallbackZeroLevel5);
              if (!m_bitstream->Convert(packet.pData, packet.iSize))
              {
+diff --git a/xbmc/cores/VideoPlayer/DVDCodecs/Video/test/firetv-fel/stubs/cores/DataCacheCore.h b/xbmc/cores/VideoPlayer/DVDCodecs/Video/test/firetv-fel/stubs/cores/DataCacheCore.h
+index f84a2dc923..4ef452289f 100644
+--- a/xbmc/cores/VideoPlayer/DVDCodecs/Video/test/firetv-fel/stubs/cores/DataCacheCore.h
++++ b/xbmc/cores/VideoPlayer/DVDCodecs/Video/test/firetv-fel/stubs/cores/DataCacheCore.h
+@@ -3,6 +3,11 @@
+ class CDataCacheCore
+ {
+ public:
+-  void SetVideoFELStatus(const std::string& value) { status = value; }
++  void SetVideoFELStatus(const std::string& value, bool isActive = false)
++  {
++    status = value;
++    active = isActive;
++  }
+   std::string status;
++  bool active{false};
+ };
 diff --git a/xbmc/cores/VideoPlayer/VideoPlayer.cpp b/xbmc/cores/VideoPlayer/VideoPlayer.cpp
 index 100ea0d4cf..659f347786 100644
 --- a/xbmc/cores/VideoPlayer/VideoPlayer.cpp
@@ -158,7 +329,7 @@ index 100ea0d4cf..659f347786 100644
        const double framerate = DVD_TIME_BASE / CDVDCodecUtils::NormalizeFrameduration(
                                                     (double)DVD_TIME_BASE * hint.fpsscale /
 diff --git a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
-index 1a09b5a7dc..44e98887ba 100644
+index 1a09b5a7dc..5241be2f03 100644
 --- a/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
 +++ b/xbmc/cores/VideoPlayer/VideoRenderers/RenderManager.cpp
 @@ -31,6 +31,13 @@
@@ -187,7 +358,7 @@ index 1a09b5a7dc..44e98887ba 100644
 +      // CAndroidFEL::RefreshRateSwitchSafe), at 60 Hz none. Keep the current refresh rate
 +      // while FEL is active then.
 +      if (CJNIBuild::DEVICE == "jarvis2" &&
-+          CServiceBroker::GetDataCacheCore().GetVideoFELStatus() == "FEL decoder active" &&
++          CServiceBroker::GetDataCacheCore().IsVideoFELActive() &&
 +          !CAndroidFEL::RefreshRateSwitchSafe())
 +      {
 +        keepRefreshRate = true;

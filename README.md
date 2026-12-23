@@ -33,7 +33,8 @@ The module has its own credits in its repository.
 
 - onn 4K Pro (2nd gen), rooted with Magisk.
 - The onn `dvfel` Magisk module, **2026.11.26.10 or later**:
-  [ONN4k-Dolby-Vision-FEL latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest) (currently v2026.12.07.2).
+  [ONN4k-Dolby-Vision-FEL latest release](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest) (currently v2026.12.23.1).
+  Use v2026.12.23.1 or later for the fixes at 60 Hz and with the output switched off.
   It sets the decoder buffers that make FEL smooth at 23.976/24 Hz. Older modules still work with these players,
   with the old behaviour: from 2026.11.20.15 they play FEL at 24 Hz with a visible stutter (a frame repeated about
   once every few seconds, mostly on display-led DV); 2026.11.20.14 plays FEL, but Kodi then stays at the current
@@ -76,6 +77,23 @@ Updating: install the newer APK over the old one (`adb install -r`); settings an
 Play a Profile 7 FEL file in VLC FEL or Kodi FEL. The module's settings app shows the notice above when FEL is
 active. Kodi FEL logs "MediaCodec: Fire TV hardware FEL active" in kodi.log when it uses the FEL path.
 
+## Changes in v2026.12.23
+
+- **Kodi: a picture for profile 7 when FEL isn't available.** With the module's output switched off (and, by the same
+  code, without the module), Kodi showed no picture for profile 7 films (FEL and MEL) when Android lists the TV as
+  Dolby Vision, unless Kodi's Dolby Vision compatibility mode was on: it picked the AV1 Dolby Vision decoder. That is the
+  case on Dolby Vision TVs, and on HDR10 TVs after LLDV was used since the last restart. It now converts them to profile 8.1.
+- **Both players: no FEL while the module's output is off** (module v2026.12.23.1 or later). A FEL film with the output
+  off could show a green picture. Films now play as profile 8.1 on a Dolby Vision TV and as HDR10 on an HDR10 TV.
+- **Kodi is rebuilt on signde's latest `Piers`** (be5c1d2), with an onn section in its README and a startup message that
+  names the onn.
+- Library changes from signde's review: exact enhancement-layer times first, the 1 ms tolerance only as a fallback.
+- Checked on two boxes, on TVs with Dolby Vision and on an HDR10 TV (LLDV): Kodi FEL at 24 and 60 Hz, 50 s each, with no
+  lost frames and none without EL in steady playback, and 3-5 lost at a seek. Profile 8.1 and MEL play as Dolby Vision. VLC FEL at
+  60 Hz (both boxes) and forced 24 Hz (one box): the same in steady playback, with 9-17 frames lost at the start and 27-37 at a seek.
+  Not tested with these builds: SDR-only TVs, and starting the box with the output off.
+- **VLC at 60 Hz:** green flashes in FEL films were a module bug, fixed in module v2026.12.23.1.
+
 ## Changes in v2026.12.16
 
 - **FEL library updated to signde's latest** (vlc-fel-android `gazelle-fel` 4b0b54a). It brings djnice's frame-cadence
@@ -111,7 +129,7 @@ upstream). Use MKV remuxes for Dolby Vision.
 
 ## Status
 
-Tested on two onn 4K Pro boxes, module 2026.11.20.15, (v2026.11.26) 2026.11.26.10 and (v2026.12.16) 2026.12.05.2: LLDV output (DV as HDR10,
+Tested on two onn 4K Pro boxes, module 2026.11.20.15, (v2026.11.26) 2026.11.26.10, (v2026.12.16) 2026.12.05.2 and (v2026.12.23) kernel module 2026.12.22.4: LLDV output (DV as HDR10,
 4:2:2 12-bit) to a non-DV display, and display-led DV to a TV with Dolby Vision.
 
 | Player | State |
@@ -131,6 +149,7 @@ unaffected.
 ## What changes
 
 **libdvfelplay** (`patches/onn-libdvfelplay.patch`, against signde/vlc-fel-android `gazelle-fel` 4b0b54a), used by both players:
+- No FEL session on `s7d` while the module reports its output as off (`debug.dvfel.output`).
 - Board `s7d` uses the Dolby Vision hardware composer, like `sc2` and `gazelle`.
 - EL decoder `c2.amlogic.hevc.decoder` (the onn has no OMX decoder).
 - No module installer on `s7d`; the Magisk module loads `dvfel`.
@@ -140,11 +159,11 @@ unaffected.
   periods; with fewer, frames went out without their EL at 24 Hz). `debug.dvfp.sc2_buffers` accepts up to 11; the
   module sets 11 together with a larger decoder margin.
 
-**Kodi** (`patches/onn-kodi.patch`, against signde/xbmc `Piers` 870b10cab4): device checks accept `jarvis2`, profile 7
+**Kodi** (`patches/onn-kodi.patch`, against signde/xbmc `Piers` be5c1d2): device checks accept `jarvis2`, profile 7
 takes the DV decoder path on displays without DV (LLDV), FEL mode picks the `dvhe` decoder instead of the AV1 one,
 the refresh rate stays put while hardware FEL is active unless SurfaceFlinger is set up for it (module
-2026.11.20.15 or later), profile 8 also takes the DV decoder on the onn, and a profile 7 stream that can't use FEL
-is converted to 8.1.
+2026.11.20.15 or later), profile 8 also takes the DV decoder on the onn, and a profile 7 stream without a
+FEL session is always converted to 8.1.
 
 Details: `docs/pr-vlc-fel-android.md`, `docs/pr-xbmc.md` (the texts of the upstream pull requests
 [vlc-fel-android #1](https://github.com/signde/vlc-fel-android/pull/1) and [xbmc #1](https://github.com/signde/xbmc/pull/1)).

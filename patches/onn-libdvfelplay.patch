@@ -1,7 +1,36 @@
+diff --git a/libdvfelplay/include/dvfelplay.h b/libdvfelplay/include/dvfelplay.h
+index 4c200e5..f3018b1 100644
+--- a/libdvfelplay/include/dvfelplay.h
++++ b/libdvfelplay/include/dvfelplay.h
+@@ -78,7 +78,7 @@ DVFP_EXPORT const char* dvfp_version(void);
+ /*
+  * 1 if FEL composition can run in this process: the dvfel kernel module is
+  * loaded (recent enough for direct display), /dev/dvfel and the ION device
+- * are accessible
++ * are accessible, and the module's Dolby Vision output is not off (onn 4K Pro)
+  */
+ DVFP_EXPORT int dvfp_available(void);
+ /* the loaded kernel module version (empty string if none); returns buf */
 diff --git a/libdvfelplay/src/dvfelplay.cpp b/libdvfelplay/src/dvfelplay.cpp
-index 42e0592..20010a1 100644
+index 42e0592..2a21e49 100644
 --- a/libdvfelplay/src/dvfelplay.cpp
 +++ b/libdvfelplay/src/dvfelplay.cpp
+@@ -33,6 +33,7 @@
+ #include "dvfel_sc2_uapi.h"
+ #include "dvfel_uapi.h"
+ #include "felgpu.h"
++#include "pts_lookup.h"
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -106,7 +107,6 @@ constexpr size_t MAX_EL_QUEUE = 400;   // compressed EL packets
+ constexpr size_t MAX_CRC = 2048;       // packets waiting for their frame
+ constexpr size_t MAX_META = 512;       // RPU mappings kept for frames without EL
+ constexpr size_t CRC_SEARCH = 64;      // pending packets a frame may skip (dropped frames)
+-constexpr int64_t PTS_TOLERANCE_US = 1000;
+ constexpr int EL_POOL = 12;
+ 
+ // hardware EL decoder: renders into an AImageReader (at most 2 images, the
 @@ -255,11 +255,20 @@ bool UsesHardwareComposer()
    static const bool sc2 = [] {
      char v[PROP_VALUE_MAX] = {};
@@ -24,7 +53,23 @@ index 42e0592..20010a1 100644
  bool IsGazelleBoard()
  {
    static const bool gazelle = [] {
-@@ -278,6 +287,9 @@ const char* HardwareElCodec()
+@@ -269,6 +278,15 @@ bool IsGazelleBoard()
+   return gazelle;
+ }
+ 
++// onn 4K Pro: the dvfel Magisk module publishes the output it chose for the display. With
++// "off" it stops the Dolby Vision core, and a FEL stream then shows as garbage. Older modules
++// do not publish it.
++bool OutputOff()
++{
++  char v[PROP_VALUE_MAX] = {};
++  return IsS7dBoard() && __system_property_get("debug.dvfel.output", v) > 0 && !strcmp(v, "off");
++}
++
+ // Gazelle's MediaCodec registry uses the original HEVC component name.
+ const char* HardwareElCodec()
+ {
+@@ -278,6 +296,9 @@ const char* HardwareElCodec()
      if (name[0]) return std::string(name);
      char board[PROP_VALUE_MAX] = {};
      __system_property_get("ro.board.platform", board);
@@ -34,7 +79,24 @@ index 42e0592..20010a1 100644
      return std::string(!strcmp(board, "gazelle") ?
                         "OMX.amlogic.hevc.decoder.awesome" : HW_EL_CODEC);
    }();
-@@ -1264,8 +1276,17 @@ bool dvfp::Start(int width, int height)
+@@ -661,16 +682,6 @@ struct NdkImageApi
+ constexpr int32_t AIMAGE_FORMAT_PRIVATE_ = 0x22;
+ constexpr uint64_t AHB_USAGE_GPU_SAMPLED_IMAGE = 1ULL << 8;
+ 
+-// std::map lookup of the entry closest to pts, within the tolerance
+-template<typename T>
+-typename std::map<int64_t, T>::iterator FindPts(std::map<int64_t, T>& m, int64_t pts)
+-{
+-  auto it = m.lower_bound(pts - PTS_TOLERANCE_US);
+-  if (it != m.end() && std::llabs(it->first - pts) <= PTS_TOLERANCE_US)
+-    return it;
+-  return m.end();
+-}
+-
+ constexpr uint8_t START_CODE[] = {0, 0, 0, 1};
+ 
+ // ---------------------------------------------------------------------------
+@@ -1264,8 +1275,17 @@ bool dvfp::Start(int width, int height)
      m_sc2 = true;
      m_sc2Held = 0;
      m_sc2HoldImages = IsGazelleBoard() && PropInt("debug.dvfp.hold_images",0);
@@ -50,20 +112,20 @@ index 42e0592..20010a1 100644
 +    // decoder otherwise runs short of output buffers at keyframes.
 +    const bool s7d = IsS7dBoard();
 +    m_sc2MaxImages = m_sc2HoldImages ? std::clamp(PropInt("debug.dvfp.hold_max",2),2,3) : std::clamp(PropInt(PROP_SC2_IMAGES, s7d ? 2 : 1), 1, 2);
-+    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, s7d ? 7 : 6), 4, 11);
++    m_sc2Buffers = std::clamp(PropInt(PROP_SC2_BUFFERS, s7d ? 7 : 6), 4, s7d ? 11 : 7);
      if (!StartElDecoder())
      {
        m_sc2 = false;
-@@ -1485,10 +1506,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
+@@ -1485,10 +1505,16 @@ bool dvfp::Sc2Queue(AImage* image, int64_t pts)
  {
    uint32_t crc = 0;
    {
-+    // The decoder's output time can differ from the committed one by rounding
-+    // (the S7D Codec2 decoder returns 8257999 for 8258000). The kernel pairs by
-+    // exact time, so the EL takes the committed time of its access unit.
++    // The S7D Codec2 decoder can return a rounded time (8257999 for 8258000).
++    // The kernel pairs by exact time, so there the EL takes the committed time of
++    // its access unit when no entry matches exactly. Other boards: exact only.
      std::lock_guard<std::mutex> lock(m_lock);
 -    auto c = m_crcByPts.find(pts);
-+    auto c = FindPts(m_crcByPts, pts);
++    auto c = IsS7dBoard() ? FindPtsExactFirst(m_crcByPts, pts) : m_crcByPts.find(pts);
      if (c != m_crcByPts.end())
 +    {
        crc = c->second;
@@ -72,11 +134,32 @@ index 42e0592..20010a1 100644
    }
    AHardwareBuffer* hb = nullptr;
    const NdkImageApi::NativeHandle* h = nullptr;
+@@ -2649,6 +2675,8 @@ static bool ModuleVersionAtLeast(const std::string& value, const std::string& mi
+ 
+ int dvfp_available(void)
+ {
++  if (OutputOff())
++    return 0;
+   const std::string v = ReadLine("/sys/module/dvfel/version");
+   // versions are dates with an optional numeric revision
+   if (UsesHardwareComposer()) // the Dolby Vision core composes: no GPU buffers (ION)
+@@ -2702,7 +2730,10 @@ dvfp* dvfp_open(int width, int height, int mode)
+     if (!dvfp_available())
+     {
+       char v[32];
+-      LOGE("dvfel kernel module not usable (version '%s', need %s)", dvfp_module_version(v, sizeof(v)),
++      if (OutputOff())
++        LOGI("Dolby Vision output is off in the dvfel module: no FEL composition");
++      else
++        LOGE("dvfel kernel module not usable (version '%s', need %s)", dvfp_module_version(v, sizeof(v)),
+            MIN_MODULE);
+       delete h;
+       return nullptr;
 diff --git a/libdvfelplay/src/module_install.cpp b/libdvfelplay/src/module_install.cpp
-index fd10be4..4743b7d 100644
+index fd10be4..8606ac8 100644
 --- a/libdvfelplay/src/module_install.cpp
 +++ b/libdvfelplay/src/module_install.cpp
-@@ -244,12 +244,13 @@ int dvfp_module_install(const char* dir, dvfp_ask_fn ask, void* opaque, char* ms
+@@ -244,12 +244,16 @@ int dvfp_module_install(const char* dir, dvfp_ask_fn ask, void* opaque, char* ms
    SetMsg(msg, msg_size, "");
    char board[PROP_VALUE_MAX] = {};
    __system_property_get("ro.board.platform", board);
@@ -90,7 +173,82 @@ index fd10be4..4743b7d 100644
 +    // a module on these devices.
      if (dvfp_available()) return DVFP_MODULE_READY;
 -    SetMsg(msg, msg_size, "Gazelle test helper is not loaded or accessible");
-+    SetMsg(msg, msg_size, "dvfel kernel module is not loaded or accessible");
++    char output[PROP_VALUE_MAX] = {};
++    __system_property_get("debug.dvfel.output", output);
++    SetMsg(msg, msg_size, !strcmp(output, "off") ? "Dolby Vision output is off in the dvfel module"
++                                                 : "dvfel kernel module is not loaded or accessible");
      return DVFP_MODULE_FAILED;
    }
    if (Ready())
+diff --git a/libdvfelplay/src/pts_lookup.h b/libdvfelplay/src/pts_lookup.h
+new file mode 100644
+index 0000000..7b21eea
+--- /dev/null
++++ b/libdvfelplay/src/pts_lookup.h
+@@ -0,0 +1,27 @@
++// Lookup of frames by presentation time. Kept apart from dvfelplay.cpp so that
++// test/pts_lookup_test.cpp can run on the build host.
++#pragma once
++
++#include <cstdint>
++#include <cstdlib>
++#include <map>
++
++constexpr int64_t PTS_TOLERANCE_US = 1000;
++
++// std::map lookup of the first entry within the tolerance around pts
++template<typename T>
++typename std::map<int64_t, T>::iterator FindPts(std::map<int64_t, T>& m, int64_t pts)
++{
++  auto it = m.lower_bound(pts - PTS_TOLERANCE_US);
++  if (it != m.end() && std::llabs(it->first - pts) <= PTS_TOLERANCE_US)
++    return it;
++  return m.end();
++}
++
++// The entry at exactly pts; only without one, an entry within the tolerance
++template<typename T>
++typename std::map<int64_t, T>::iterator FindPtsExactFirst(std::map<int64_t, T>& m, int64_t pts)
++{
++  auto it = m.find(pts);
++  return it != m.end() ? it : FindPts(m, pts);
++}
+diff --git a/libdvfelplay/test/pts_lookup_test.cpp b/libdvfelplay/test/pts_lookup_test.cpp
+new file mode 100644
+index 0000000..793dab3
+--- /dev/null
++++ b/libdvfelplay/test/pts_lookup_test.cpp
+@@ -0,0 +1,33 @@
++// Host test: c++ -std=c++17 -Isrc test/pts_lookup_test.cpp -o /tmp/pts_lookup_test && /tmp/pts_lookup_test
++#include "pts_lookup.h"
++
++#include <cstdio>
++
++static int failures = 0;
++
++static void Check(const char* name, bool ok)
++{
++  std::printf("%s: %s\n", ok ? "ok" : "FAILED", name);
++  failures += !ok;
++}
++
++int main()
++{
++  // Two entries inside one tolerance window: the exact one wins.
++  std::map<int64_t, uint32_t> close{{8257499, 1}, {8257999, 2}};
++  auto it = FindPtsExactFirst(close, 8257999);
++  Check("exact match before an earlier entry in the window",
++        it != close.end() && it->first == 8257999 && it->second == 2);
++
++  // The S7D decoder returns 8257999 for a frame committed at 8258000.
++  std::map<int64_t, uint32_t> film{{8216291, 1}, {8258000, 2}, {8299708, 3}};
++  it = FindPtsExactFirst(film, 8257999);
++  Check("1 us rounding finds the committed time",
++        it != film.end() && it->first == 8258000 && it->second == 2);
++  Check("an exact-only lookup does not", film.find(8257999) == film.end());
++
++  Check("nothing within the tolerance", FindPtsExactFirst(film, 8280000) == film.end());
++  std::map<int64_t, uint32_t> empty;
++  Check("empty map", FindPtsExactFirst(empty, 0) == empty.end());
++  return failures != 0;
++}

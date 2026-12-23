@@ -57,6 +57,8 @@ if [ ! -f "$W/kodi-build/build.ninja" ]; then
   make -C target/cmakebuildsys BUILD_DIR="$W/kodi-build" GEN=Ninja Configuration=Release CMAKE_EXTRA_ARGUMENTS="${A[*]}"
   "$CM" -S "$W/xbmc" -B "$W/kodi-build" "${A[@]}" "-DCMAKE_SHARED_LINKER_FLAGS=-L$T/lib -lgnutls -lnettle -lhogweed -lgmp"
 fi
+# Python records the build user's home directory: keep it out of the APK
+find "$T" "$W/kodi-build" -name '_sysconfig_vars*.json' -exec sed -i "s#$HOME/.local#/data/.local#g" {} +
 "$CM" --build "$W/kodi-build" --target apk -j"$JOBS"
 cp "$W/xbmc/kodiapp-armeabi-v7a-release.apk" "$W/Kodi-onn.apk"
 echo "built $W/Kodi-onn.apk"
