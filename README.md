@@ -1,5 +1,20 @@
 # ONN4k-FEL-Players
 
+> **These builds are retired. Please use [signde](https://github.com/signde)'s own players, which now support the onn 4K Pro:**
+>
+> - **VLC FEL:** [signde/vlc-fel-android releases](https://github.com/signde/vlc-fel-android/releases)
+> - **Kodi FEL:** [signde/xbmc releases](https://github.com/signde/xbmc/releases)
+>
+> The onn changes from this repo are merged there, and new versions come from signde. In my test a TrueHD clip played at full
+> speed in signde's VLC FEL v0.1.3; in the VLC build from here it ran at about half speed.
+>
+> **Already using the VLC or Kodi from here?** signde's builds have a different signing key, so Android can't install them over
+> these. [onn Updater](https://github.com/kushmint/ONN4k-Module-Updater/releases/latest) moves you to signde's builds on the onn
+> itself and keeps your settings (needs Magisk root). It can't do that if another profile on the onn has used that player.
+> Without it, uninstall the old player first, which removes its settings.
+>
+> The old releases and the notes below stay here for reference.
+
 **Experimental. Use at your own risk.**
 
 Dolby Vision Profile 7 **FEL** (full enhancement layer) playback on the **onn 4K Pro (2nd gen, `jarvis2`, Amlogic
@@ -48,16 +63,16 @@ The module has its own credits in its repository.
    [releases](https://github.com/kushmint/ONN4k-Dolby-Vision-FEL/releases/latest), install it in Magisk
    (Modules → Install from storage) and reboot. Its README covers the output modes (display-led DV or LLDV for TVs
    without Dolby Vision) and the settings app.
-2. **Players:** download `VLC-onn.apk` and/or `Kodi-onn.apk` from this repo's [releases](../../releases/latest) and
-   install them. They install next to the stock apps as **VLC FEL** (`org.videolan.vlc.fel`) and **Kodi FEL**
-   (`org.xbmc.kodi.fel`). Both are debug-signed, so Android may ask to allow installs from that source.
+2. **Players:** download signde's [VLC FEL](https://github.com/signde/vlc-fel-android/releases) and/or
+   [Kodi FEL](https://github.com/signde/xbmc/releases) and install them. They install next to the stock apps as **VLC FEL**
+   (`org.videolan.vlc.fel`) and **Kodi FEL** (`org.xbmc.kodi.fel`). Android may ask to allow installs from that source.
 
    With adb (enable Developer options → USB/network debugging on the box first):
 
    ```sh
    adb connect <box IP>
-   adb install -r VLC-onn.apk
-   adb install -r Kodi-onn.apk
+   adb install -r VLC-FEL-<version>.apk
+   adb install -r Kodi-Piers-FEL-<version>.apk
    ```
 
 3. **Kodi:** allow it to read your files. In Android's app settings, give Kodi FEL "All files access", or with adb:
@@ -70,7 +85,7 @@ The module has its own credits in its repository.
 4. **VLC:** open VLC FEL once with the remote and finish its TV setup screens. Until then it stays on the splash screen
    when a video is opened from another app or adb.
 
-Updating: install the newer APK over the old one (`adb install -r`); settings and libraries are kept.
+Updating: use onn Updater, or install signde's newer APK over signde's older one (`adb install -r`). Settings and libraries are kept.
 
 ## Use
 
